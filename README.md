@@ -1,4 +1,4 @@
-# Local LLM Inference on Apple Silicon
+# Local LLM Inference on Apple Silicon Macbook Air M4 32RAM
 
 Benchmarks and scripts for running large language models locally on Apple Silicon using [MLX](https://github.com/ml-explore/mlx), [DFlash](https://github.com/bstnxbt/dflash-mlx), and [DDTree](https://github.com/humanrouter/ddtree-mlx) speculative decoding — compared against [Ollama](https://ollama.com).
 
