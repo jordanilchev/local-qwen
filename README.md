@@ -17,9 +17,9 @@ Benchmarks and scripts for running large language models locally on Apple Silico
 
 Coding prompts (`code-algo`, `code-async`, `code-cache`), 200 tokens, greedy, 2 warmups + 5 runs, median. **Avg tok/s** is the mean of those medians. Decode is wall-clock after the first token.
 
-### Qwen 4 — 35B-A3B
+### Qwen 4 — 35B-A3B · [receipts](receipts/qwen4-ssd-offload/)
 
-oMLX `Qwen4-35B-A3B-oQ4e-mtp`, context **8192**, MTP on, **PLE SSD offload** (n-gram table on disk → ~21.3 GB wired). Receipts: [`receipts/qwen4-ssd-offload/`](receipts/qwen4-ssd-offload/).
+oMLX `Qwen4-35B-A3B-oQ4e-mtp`, context **8192**, MTP on, **PLE SSD offload** (n-gram table on disk → ~21.3 GB wired).
 
 Session `20261212T151335Z`, thinking off. Thermal wait hit the 10-minute cap with load still above 1.5.
 
