@@ -84,7 +84,13 @@ def build_repo_context(filler_chars: int) -> str:
     return text[:filler_chars]
 
 
-def run(base: str, model: str, api_key: str, context_chars: int) -> dict[str, Any]:
+def run(
+    base: str,
+    model: str,
+    api_key: str,
+    context_chars: int,
+    completion_cap: int = 0,
+) -> dict[str, Any]:
     bug_file = (
         "```python\n"
         "# scripts/parse_cli.py\n"
@@ -113,7 +119,10 @@ def run(base: str, model: str, api_key: str, context_chars: int) -> dict[str, An
         },
     ]
 
-    r1 = _post_chat(base, model=model, api_key=api_key, messages=messages, max_tokens=160)
+    def cap(n: int) -> int:
+        return min(n, completion_cap) if completion_cap else n
+
+    r1 = _post_chat(base, model=model, api_key=api_key, messages=messages, max_tokens=cap(160))
     turns.append({"turn": "plan", **{k: v for k, v in r1.items() if k != "content"}, "preview": r1["content"][:240]})
     messages.append({"role": "assistant", "content": r1["content"]})
 
@@ -129,7 +138,7 @@ def run(base: str, model: str, api_key: str, context_chars: int) -> dict[str, An
             ),
         }
     )
-    r2 = _post_chat(base, model=model, api_key=api_key, messages=messages, max_tokens=200)
+    r2 = _post_chat(base, model=model, api_key=api_key, messages=messages, max_tokens=cap(200))
     turns.append({"turn": "edit", **{k: v for k, v in r2.items() if k != "content"}, "preview": r2["content"][:240]})
     messages.append({"role": "assistant", "content": r2["content"]})
 
@@ -144,7 +153,7 @@ def run(base: str, model: str, api_key: str, context_chars: int) -> dict[str, An
             ),
         }
     )
-    r3 = _post_chat(base, model=model, api_key=api_key, messages=messages, max_tokens=280)
+    r3 = _post_chat(base, model=model, api_key=api_key, messages=messages, max_tokens=cap(280))
     turns.append({"turn": "subagent_followup", **{k: v for k, v in r3.items() if k != "content"}, "preview": r3["content"][:240]})
 
     ok = all(
@@ -180,6 +189,12 @@ def main() -> int:
         help="Synthetic open-editor context size (Cursor-like attachment)",
     )
     p.add_argument("--out", default="")
+    p.add_argument(
+        "--completion-cap",
+        type=int,
+        default=0,
+        help="Clamp each turn's max_tokens to this value (0 = no clamp)",
+    )
     args = p.parse_args()
 
     print(
@@ -188,7 +203,13 @@ def main() -> int:
         flush=True,
     )
     try:
-        summary = run(args.base, args.model, args.api_key, args.context_chars)
+        summary = run(
+            args.base,
+            args.model,
+            args.api_key,
+            args.context_chars,
+            args.completion_cap,
+        )
     except Exception as exc:  # noqa: BLE001 — surface to CLI
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1

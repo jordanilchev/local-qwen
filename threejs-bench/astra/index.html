@@ -1,0 +1,346 @@
+<!-- Astra 6.3 -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Palm Passage</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #92e5ff; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.180.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+<canvas aria-label="Isometric island with a winding sand lane, tower foundations, palm groves and a wooden landing"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { attachView } from '../view.js';
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x92e5ff);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 180);
+const focus = new THREE.Vector3(0, 1.65, 0);
+// Equal positive components give 45° azimuth, atan(1/√2) elevation.
+camera.position.copy(focus).addScalar(40);
+camera.lookAt(focus);
+const island = new THREE.Group();
+island.rotation.y = -Math.PI / 4;
+scene.add(island);
+scene.add(new THREE.HemisphereLight(0xfffaff, 0xb5cbef, 1.52));
+const sun = new THREE.DirectionalLight(0xffebbd, 2.28);
+sun.position.set(-10, 16, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left:-14, right:14, top:14, bottom:-14, near:1, far:42 });
+sun.shadow.normalBias = 0.018;
+sun.shadow.bias = -0.00022;
+island.add(sun);
+
+const { sin, cos, PI, sqrt } = Math;
+const tau = 2 * PI, dx = sqrt(3) / 2;
+const vec = (x, y, z) => new THREE.Vector3(x, y, z);
+const up = vec(0, 1, 0);
+const rand = () => THREE.MathUtils.seededRandom();
+THREE.MathUtils.seededRandom(63017);
+const pick = list => list[Math.floor(rand() * list.length)];
+
+// Bake the static miniatures into one flat-shaded, vertex-colored mesh.
+const positions = [], colors = [];
+const point = new THREE.Vector3(), tint = new THREE.Color();
+function stamp(geometry, color, origin, scale, orientation) {
+  const vertices = geometry.getAttribute('position'), index = geometry.index;
+  tint.set(color);
+  for (let i = 0; i < (index?.count ?? vertices.count); i++) {
+    point.fromBufferAttribute(vertices, index ? index.getX(i) : i);
+    if (scale) point.multiply(scale);
+    if (orientation) point.applyQuaternion(orientation);
+    point.add(origin);
+    positions.push(point.x, point.y, point.z);
+    colors.push(tint.r, tint.g, tint.b);
+  }
+}
+const box = new THREE.BoxGeometry();
+const gem = new THREE.DodecahedronGeometry(1);
+const yaw = angle => new THREE.Quaternion().setFromAxisAngle(up, angle);
+function block(p, w, h, d, color, angle = 0) {
+  stamp(box, color, p, vec(w, h, d), yaw(angle));
+}
+function pebble(p, radius, color, height = 0.72) {
+  stamp(gem, color, p, vec(radius, radius * height, radius * 0.85), yaw(rand() * tau));
+}
+function rod(a, b, bottom, top, color, sides = 8) {
+  const axis = b.clone().sub(a);
+  const shape = new THREE.CylinderGeometry(top, bottom, axis.length(), sides);
+  stamp(shape, color, a.clone().lerp(b, 0.5), null, new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()));
+}
+function disk(x, y, z, r, h, color, sides = 6) {
+  stamp(new THREE.CylinderGeometry(r, r, h, sides), color, vec(x, y + h / 2, z));
+}
+
+// Each vertical prism has two narrow chamfers, keeping the seams visible in shadow.
+function slab(x, y, z, r, h, side, cap, bevel) {
+  const cut = Math.min(bevel, h * 0.18);
+  const surface = (bottom, top, low, high, color) => {
+    const shape = new THREE.CylinderGeometry(top, bottom, high - low, 6, 1, true);
+    stamp(shape, color, vec(x, y + (low + high) / 2, z));
+  };
+  surface(r - bevel, r, 0, cut, tint.set(side).multiplyScalar(0.68));
+  surface(r, r, cut, h - cut, side);
+  surface(r, r - bevel, h - cut, h, tint.set(side).lerp(new THREE.Color(cap), 0.55));
+  const face = new THREE.CircleGeometry(r - bevel, 6, PI / 2);
+  face.rotateX(-PI / 2);
+  stamp(face, cap, vec(x, y + h, z));
+}
+
+// Pointy hexes in doubled horizontal coordinates. Sand and stone are surface
+// finishes above the same six equal strata used under every terrain type.
+// s = strand, a–d = rising grass terraces, = lane, + pad, < > landing flags.
+const rows = [
+  [-6, 'sssssss'],
+  [-9, 'sabbcbcas'],
+  [-10,'sa+bdd+cabs'],
+  [-11,'s====bc===s'],
+  [-12,'<=abb=+=bb=as'],
+  [-11,'sab+b==b+a=>'],
+  [-10,'sabbbbcbass'],
+  [-9, 'ss..aabas'],
+  [-4, 'sssss']
+];
+const cells = new Map();
+const coast = [];
+for (const [i, [left, row]] of rows.entries()) {
+  const r = i - 4;
+  [...row].forEach((kind, j) => {
+    if (kind === '.') return;
+    const u = left + j * 2;
+    const x = dx * u, z = 1.5 * r;
+    const shore = kind === 's';
+    const lane = '=<>'.includes(kind);
+    const pad = kind === '+';
+    const level = lane ? 1.94 - 0.105 * Math.abs(u) :
+      ({ s:0.47, a:1.14, b:1.62, c:2.06, d:2.48, '+':1.79 })[kind];
+    const h = level / 6;
+    const grass = pick([0x95d73b,0x83cf39,0xa1da3b,0x86d53c,0x9ada44]);
+    for (let k = 0; k < 6; k++) {
+      const soil = [0x87412d,0x9e4c30,0xb45c34,0xbb6738,0xca7742][k];
+      const turf = k === 5;
+      slab(x, k * h, z, turf ? 0.994 : 0.977, h,
+        turf ? 0x58ac39 : soil, turf ? grass : 0xdb9153, turf ? 0.043 : 0.025);
+    }
+    let y = level;
+    if (shore || lane) {
+      const sand = shore ? pick([0xffdf95,0xffe8ac,0xffe3a0]) : 0xffca65;
+      slab(x, y, z, 0.993, 0.085, 0xeaa557, sand, 0.026);
+      y += 0.085;
+    }
+    if (pad) {
+      slab(x, y, z, 0.972, 0.18, 0x334463, 0x627797, 0.054);
+      y += 0.18;
+      disk(x, y, z, 0.715, 0.024, 0xf5bf59);
+      disk(x, y + 0.024, z, 0.635, 0.012, 0x354866);
+      for (let a = 0; a < 6; a++) {
+        const angle = a * PI / 3;
+        disk(x + 0.808 * sin(angle), y, z + 0.808 * cos(angle), 0.045, 0.04, 0xffd377);
+      }
+      block(vec(x, y + 0.055, z), 0.59, 0.04, 0.15, 0xffdc80);
+      block(vec(x, y + 0.055, z), 0.15, 0.04, 0.59, 0xffdc80);
+    }
+    cells.set(u + ',' + r, { u, r, x, y, z, kind, lane, pad, shore });
+  });
+}
+
+function palm(base, height, lean, tilt) {
+  const at = t => base.clone().add(vec(lean * t * (1.55 - 0.55 * t), height * t, tilt * t * t));
+  const radius = t => 0.19 - 0.097 * t;
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10, b = a + 0.1;
+    rod(at(a), at(b), radius(a), radius(b) + 0.018, i < 2 ? 0x8d492a : 0xb96732);
+    rod(at(b - 0.022), at(b), radius(b) + 0.025, radius(b) + 0.01, 0xf1aa5a);
+  }
+  const crown = at(1);
+  // Fold each bent plane along its midrib. Small cuts in the edges split the leaflets.
+  const phase = rand() * tau;
+  for (let i = 0; i < 12; i++) {
+    const high = i >= 7;
+    const angle = phase + (high ? (i - 6.65) / 5 : i / 7) * tau;
+    const length = (high ? 1.03 : 1.42) * (0.91 + rand() * 0.23) * height / 2.48;
+    const rise = high ? 1.58 : 0.86 + rand() * 0.25;
+    const arc = high ? 1.32 : 1.53;
+    const leaf = new THREE.PlaneGeometry(2, 1, 2, 14);
+    const p = leaf.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const across = p.getX(j), t = 0.5 - p.getY(j);
+      const cut = Math.floor(j / 3) % 3 === 1 && t > 0.28 && t < 0.88;
+      const width = 0.206 * Math.pow(Math.max(0, sin(PI * t)), 0.68);
+      const side = width * across * (cut ? 0.52 : 1);
+      p.setXYZ(j, length * (side + 0.13 * t * t),
+        length * (t * (rise - arc * t) - 0.43 * Math.abs(side)),
+        length * (t + Math.abs(side) * 0.34));
+    }
+    stamp(leaf, high ? pick([0xb1e227, 0x89d52d, 0x62c932]) :
+      pick([0x1d9b49, 0x2cb647, 0x40ba29, 0x66c521]), crown, null, yaw(angle));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = i * tau / 3;
+    pebble(crown.clone().add(vec(0.16 * sin(a), -0.12, 0.16 * cos(a))), 0.155, 0x914027, 1.14);
+  }
+}
+
+function tuft(base, size, bloom) {
+  for (let i = 0; i < 7; i++) {
+    const a = tau * i / 7;
+    const tip = vec(cos(a), 0.5 + rand() * 1.3, sin(a)).multiplyScalar(size * (0.62 + rand() * 0.46));
+    rod(base, base.clone().add(tip), size * 0.27, 0, pick([0x138950,0x56b827,0x209949,0x9adb26]), 4);
+  }
+  if (bloom) for (let k = 0; k < 3; k++) {
+    pebble(base.clone().add(vec(k * 0.12 - 0.12, size * (1.35 - 0.28 * (k % 2)), 0.05)), 0.09, k === 1 ? 0xffc321 : 0xff5540, 1.32);
+  }
+}
+
+function flag({x,y,z,kind}) {
+  const sign = kind === '<' ? -1 : 1;
+  const cloth = sign < 0 ? 0xfa442e : 0x138ff0;
+  disk(x, y, z, 0.25, 0.13, 0x654037);
+  disk(x, y + 0.13, z, 0.18, 0.09, 0xffc049);
+  rod(vec(x,y,z), vec(x,y+1.9,z), 0.075, 0.048, 0x794338);
+  pebble(vec(x,y+1.93,z), 0.109, 0xffc63e, 1.22);
+  const pennant = new THREE.PlaneGeometry(1, 1, 2, 1);
+  const p = pennant.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getX(i) + 0.5;
+    p.setXYZ(i, sign * t * 1.08, p.getY(i) * (0.71 - 0.42*t) + 0.13*t, 0.16 * sin(PI*t));
+  }
+  stamp(pennant, cloth, vec(x, y + 1.44, z));
+  block(vec(x + sign * 0.24, y + 1.47, z + 0.086), 0.105, 0.611, 0.02, 0xfff4cc, -sign * 0.27);
+}
+const grove = new Map([
+  ['-7,-3', [2.72, -0.84, 0.21]], ['-5,-3', [1.94, 0.34, 0.26]],
+  ['-1,-3', [2.6, -0.53, 0.4]], ['5,-3', [2.87, 0.86, 0.32]],
+  ['8,-2', [2.07, 0.38, 0.02]], ['-8,2', [2.01, -0.57, 0.82]],
+  ['6,2', [1.86, 0.56, 0.89]]
+]);
+for (const [key, c] of cells) {
+  const {u,r,x,y,z,shore,lane,pad,kind} = c;
+  if ([[2,0],[-2,0],[1,1],[1,-1],[-1,1],[-1,-1]].some(([i,j]) => !cells.has([u+i,r+j].join(',')))) {
+    coast.push(new THREE.Vector2(x,z));
+  }
+  if (pad) continue;
+  if ('<>'.includes(kind)) flag(c);
+  if (grove.has(key)) {
+    palm(vec(x,y,z), ...grove.get(key));
+    tuft(vec(x-0.2,y,z+0.17), 0.31, true);
+    tuft(vec(x+0.26,y,z-0.08), 0.22, false);
+  } else if (!shore && !lane) {
+    if (rand() < 0.73) tuft(vec(x-0.28,y,z+0.18), 0.13 + rand()*0.18, rand() < 0.4);
+    if (rand() < 0.34) {
+      pebble(vec(x+0.25,y,z-0.2), 0.34, 0x728286, 0.96);
+      pebble(vec(x+0.43,y,z+0.05), 0.19, 0xadb2a2);
+    }
+  }
+  for (let i = 0; i < (shore ? 6 : 4); i++) {
+    const a = rand()*tau, t = 0.25 + rand()*0.44;
+    const color = shore || lane ? pick([0xeaad51,0xfff1be]) : pick([0x72bb28,0xc0e648]);
+    pebble(vec(x+t*cos(a),y,z+t*sin(a)), 0.035 + rand()*0.065, color, 0.31);
+  }
+  if (['-7,3','2,4','10,2'].includes(key)) {
+    const center = vec(x,y+0.045,z);
+    for (let i = 0; i < 5; i++) {
+      const a = i*tau/5;
+      rod(center, center.clone().add(vec(0.29*cos(a),0,0.29*sin(a))), 0.091, 0.012, 0xff5036, 5);
+    }
+  }
+}
+
+// The landing sits just below the first lane tile.
+for (let i = 0; i < 7; i++) {
+  block(vec(-11.4 - i*0.32, 0.56, 0), 0.298, 0.17, 1.49 + rand()*0.13, pick([0xca753b,0xe09349,0xf4ab59]));
+}
+for (const x of [-11.67,-13.18]) for (const z of [-0.66,0.66]) {
+  disk(x,0,z,0.107,0.9,0x88462d,8);
+  disk(x,0.82,z,0.111,0.08,0xffd486,8);
+}
+for (const [x,z,s] of [[-10.1,-4.3,0.74],[10.9,-3.8,0.77],[9.7,5.4,0.62],[-6.9,6.4,0.49],[4.6,7.3,0.33]]) {
+  pebble(vec(x,0,z), s, 0x435e79, 1.24);
+  pebble(vec(x+s,0,z+s*0.35), s*0.69, 0x688190);
+  pebble(vec(x-s,0,z+s*0.55), s*0.39, 0x879ca0);
+}
+const terrain = new THREE.BufferGeometry();
+terrain.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+terrain.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+positions.length = colors.length = 0;
+terrain.computeVertexNormals();
+const land = new THREE.Mesh(terrain, new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide }));
+land.castShadow = land.receiveShadow = true;
+island.add(land);
+
+// Hex distance gives the lagoon an irregular pale reef and a broken surf line.
+const ocean = new THREE.Mesh(new THREE.PlaneGeometry(220,220), new THREE.ShaderMaterial({
+  uniforms: { coast: { value: coast } },
+  vertexShader: `
+    varying vec2 world;
+    void main() {
+      world = vec2(position.x, -position.y);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }`,
+  fragmentShader: `
+    varying vec2 world;
+    uniform vec2 coast[${coast.length}];
+    float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7))) * 43758.5453); }
+    void main() {
+      vec2 p = world;
+      float dist = 100.;
+      for (int i = 0; i < ${coast.length}; i++) {
+        vec2 q = abs(p - coast[i]);
+        dist = min(dist, max(q.x, dot(q,vec2(.5,.8660254))) - .8660254);
+      }
+      float swell = sin(4.*p.x+2.*p.y) + sin(7.*p.y-p.x) + .45*sin(12.*p.x+9.*p.y);
+      float d = dist + .045*swell;
+      vec3 sea = mix(vec3(.055,.81,.71), vec3(.008,.49,.82), smoothstep(.0,3.3,d));
+      sea = mix(sea, vec3(.004,.14,.51),smoothstep(1.4,9.0,d+.14*p.y));
+      sea *= .945 + .055 * sin(1.8*p.y + sin(1.7*p.x)) + .014*swell;
+      sea = mix(sea, vec3(.75,1.,.96), .83 * (1.-smoothstep(.085,.14,d)));
+      sea = mix(sea, vec3(.57,.99,.98), .57 * smoothstep(.1,1.4,swell)
+        * (1. - smoothstep(.024,.07,abs(d-.41))));
+      vec2 uv = p * vec2(.79,1.3);
+      vec2 id = floor(uv);
+      vec2 s = fract(uv)-.5 + .48 * vec2(hash(id)-.5, hash(id+3.)-.5);
+      float glint = abs(s.x)*4. + abs(s.y)*19.;
+      sea = mix(sea, vec3(.86,1.,1.), (.24 + .54 * hash(id+2.))
+        * (1.-smoothstep(.68,1.,glint)) * step(.76, hash(id+6.)));
+      gl_FragColor = vec4(sea,1.);
+      #include <colorspace_fragment>
+    }`
+}));
+ocean.rotation.x = -PI/2;
+island.add(ocean);
+
+const aspect0 = Math.max(innerWidth, 1) / Math.max(innerHeight, 1);
+const view = attachView(THREE, {
+  camera,
+  dom: renderer.domElement,
+  target: focus,
+  azimuth: Math.PI / 4,
+  elevation: Math.atan(1 / Math.sqrt(2)),
+  distance: 40 * Math.sqrt(3),
+  viewSize: Math.max(6.75, 14.35 / aspect0),
+  onFrame: () => renderer.render(scene, camera),
+});
+
+function draw() {
+  const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  view.resize();
+}
+window.addEventListener('resize', draw);
+renderer.domElement.addEventListener('webglcontextrestored', draw);
+draw();
+</script>
+</body>
+</html>

@@ -117,6 +117,16 @@ No thermal split this session: plain MLX and vllm-mlx held ~6.6 tok/s on all thr
 
 ---
 
+## Three.js island
+
+Separate from the tok/s sessions above. It is not a `benchmark/` family and `run_all_benches.sh` does not run it.
+
+Two models each build the same isometric hex island (six slabs per cell, top sixth grass, palms). The page shows them side by side. See [`threejs-bench/README.md`](threejs-bench/README.md).
+
+Qwen 4 wrote its scene in one call: 317 prompt tokens, 0 cached, 3,025 completion tokens, **33.1 tok/s** decode. Not part of the tok/s tables above.
+
+---
+
 ## Reproduce From Scratch
 
 ### Prerequisites
@@ -284,6 +294,10 @@ BENCH_FAMILY=3.6-35b-moe HF_HOME=~/Models/HuggingFace .venv/bin/python -m benchm
 
 ```
 local-qwen/
+├── threejs-bench/                  # Separate visual bench (not tok/s)
+│   ├── index.html                  # Header + two iframes
+│   ├── astra/                      # Astra 6.3 scene
+│   └── qwen/                       # Qwen 4 scene
 ├── benchmark/
 │   ├── models.py                     # Model family registry (3.6 + 3.8)
 │   ├── _lib.py                       # Shared prompts, timing, parity, JSON writer

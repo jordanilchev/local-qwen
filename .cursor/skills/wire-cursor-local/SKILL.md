@@ -11,7 +11,9 @@ description: >-
 
 # Wire Cursor → local OpenAI-compatible server
 
-Cursor Chat/Agent **cannot** use `http://localhost:…`. Requests go through Cursor’s backend, so the Base URL must be **public HTTPS**. There is **no** supported file config for Override Base URL — **Cursor Settings → Models** only.
+Grok Build calls a local OpenAI server itself. For Qwen4, use **wire-grok-qwen4** (`[model.qwen4]` in `~/.grok/config.toml`, `http://127.0.0.1:8000/v1`). Do not tunnel that model.
+
+This skill is the public HTTPS path for a client that cannot call localhost. A Cloudflare quick tunnel is required there. There is no supported file config for Override Base URL on that path — **Settings → Models** only.
 
 Works with **any** server that speaks OpenAI Chat Completions (`/v1/chat/completions`), regardless of model or engine.
 
@@ -85,6 +87,26 @@ Prefer running the token test via a **subagent** (keeps the parent session light
 
 ~/.cursor/skills/wire-cursor-local/scripts/up.sh --port 8080 --model my-gguf
 ```
+
+## CLI (this machine)
+
+Cursor **`agent` CLI cannot** pick Override OpenAI Base URL / local Qwen — that is IDE-only. On the same Mac, use localhost (no tunnel):
+
+```bash
+# REPL
+./.cursor/skills/wire-cursor-dflash2/scripts/cli.sh
+
+# One-shot
+./.cursor/skills/wire-cursor-dflash2/scripts/cli.sh "Write a Python LRU cache."
+
+# Or generic:
+./.cursor/skills/wire-cursor-local/scripts/cli.sh --port-not-needed \
+  --base http://127.0.0.1:8007/v1 --model qwen3.8-27b-dflash2
+```
+
+Env: `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_API_KEY`, `MAX_TOKENS`.
+
+Installed shim (if present): `qwen-local` → same CLI.
 
 ## DNS note
 

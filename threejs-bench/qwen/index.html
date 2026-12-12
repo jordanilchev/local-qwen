@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<!-- Qwen 4 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tropical Island — Isometric Tower Defense Prototype</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #87ceeb; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { attachView } from '../view.js';
+
+/* ---------------------------------------------------------------- renderer */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 90, 220);
+
+/* ------------------------------------------------------------- isometric camera */
+const AZIMUTH = Math.PI / 4;
+const ELEVATION = Math.atan(1 / Math.sqrt(2));
+const CAM_DIST = 120;
+const VIEW_SIZE = 34;
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500);
+const target = new THREE.Vector3(0, 1.5, 0);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const aspect = w / h;
+  camera.left = -VIEW_SIZE * aspect;
+  camera.right = VIEW_SIZE * aspect;
+  camera.top = VIEW_SIZE;
+  camera.bottom = -VIEW_SIZE;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+resize();
+
+/* -------------------------------------------------------------------- lights */
+scene.add(new THREE.AmbientLight(0xbfd8ff, 0.55));
+
+const sun = new THREE.DirectionalLight(0xfff0cf, 1.35);
+sun.position.set(28, 42, 18);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -40;
+sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40;
+sun.shadow.camera.bottom = -40;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 140;
+sun.shadow.bias = -0.0008;
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight(0xa9d8ff, 0.35);
+fill.position.set(-24, 18, -20);
+scene.add(fill);
+
+/* ------------------------------------------------------------------- water */
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshStandardMaterial({ color: 0x2f86c9, roughness: 0.25, metalness: 0.05 })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.y = 0.0;
+water.receiveShadow = true;
+scene.add(water);
+
+/* ------------------------------------------------------------- hex geometry */
+const HEX_R = 1.0;
+const SLAB_H = 0.34;
+const LAYERS = 6;
+const GRASS_H = SLAB_H;
+const SOIL_H = SLAB_H;
+const STACK_H = GRASS_H + SOIL_H * 5;
+
+const hexGeo = new THREE.CylinderGeometry(HEX_R * 0.965, HEX_R * 0.965, 1, 6, 1);
+
+const MAT = {
+  grass: new THREE.MeshStandardMaterial({ color: 0x5fbf46, roughness: 0.9, flatShading: true }),
+  grassDark: new THREE.MeshStandardMaterial({ color: 0x4aa838, roughness: 0.9, flatShading: true }),
+  soil: new THREE.MeshStandardMaterial({ color: 0x7a5334, roughness: 1.0, flatShading: true }),
+  soilDark: new THREE.MeshStandardMaterial({ color: 0x6a472c, roughness: 1.0, flatShading: true }),
+  sand: new THREE.MeshStandardMaterial({ color: 0xe8d6a0, roughness: 1.0, flatShading: true }),
+  path: new THREE.MeshStandardMaterial({ color: 0xd9bd7c, roughness: 1.0, flatShading: true }),
+  pad: new THREE.MeshStandardMaterial({ color: 0x6f6f78, roughness: 0.8, flatShading: true })
+};
+
+/* axial -> world (pointy-top hexes) */
+function axialToWorld(q, r) {
+  const x = HEX_R * Math.sqrt(3) * (q + r / 2);
+  const z = HEX_R * 1.5 * r;
+  return { x, z };
+}
+
+const cells = [];
+const RADIUS = 6;
+for (let q = -RADIUS; q <= RADIUS; q++) {
+  for (let r = -RADIUS; r <= RADIUS; r++) {
+    if (Math.abs(q + r) > RADIUS) continue;
+    const d = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+    const wobble = ((q * 7 + r * 13) % 5) * 0.06;
+    const dist = d + wobble;
+    if (dist > RADIUS - 0.2) continue;
+    cells.push({ q, r, d });
+  }
+}
+
+/* path: sand-colored hexes crossing the island */
+const pathSet = new Set();
+const pathCells = [
+  [-5, 1], [-4, 1], [-3, 0], [-2, 0], [-1, 0], [0, 0],
+  [1, -1], [2, -1], [3, -2], [4, -2], [5, -3]
+];
+for (const [q, r] of pathCells) pathSet.add(q + ',' + r);
+
+/* tower pads: three darker stone hexes */
+const padSet = new Set(['-3,0', '0,0', '3,-2']);
+
+/* palm positions on grass hexes */
+const palmCells = [[-1, 2], [2, 1], [-4, -2], [1, -3]];
+
+function buildCell(cell) {
+  const key = cell.q + ',' + cell.r;
+  const isPath = pathSet.has(key);
+  const isPad = padSet.has(key);
+  const isShore = cell.d >= RADIUS - 1;
+
+  const { x, z } = axialToWorld(cell.q, cell.r);
+
+  /* island is higher in the center */
+  const heightBoost = Math.max(0, (RADIUS - cell.d)) * 0.42;
+  const baseY = 0.0;
+
+  const group = new THREE.Group();
+  group.position.set(x, baseY, z);
+
+  for (let i = 0; i < LAYERS; i++) {
+    const isTop = i === LAYERS - 1;
+    const h = SLAB_H;
+    const mat = isTop
+      ? (((cell.q + cell.r) % 2 === 0) ? MAT.grass : MAT.grassDark)
+      : ((i % 2 === 0) ? MAT.soil : MAT.soilDark);
+    const slab = new THREE.Mesh(hexGeo, mat);
+    slab.scale.y = h;
+    slab.position.y = i * SLAB_H + h / 2;
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    group.add(slab);
+  }
+
+  if (isPath || isShore || isPad) {
+    const finish = new THREE.Mesh(
+      hexGeo,
+      isPad ? MAT.pad : isPath ? MAT.path : MAT.sand
+    );
+    finish.scale.y = 0.05;
+    finish.position.y = LAYERS * SLAB_H + 0.025;
+    finish.castShadow = true;
+    finish.receiveShadow = true;
+    group.add(finish);
+  }
+
+  group.position.y = heightBoost;
+  scene.add(group);
+
+  return { group, topY: heightBoost + LAYERS * SLAB_H, x, z };
+}
+
+const built = new Map();
+for (const cell of cells) {
+  built.set(cell.q + ',' + cell.r, buildCell(cell));
+}
+
+/* --------------------------------------------------------------- palm trees */
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6034, roughness: 1.0, flatShading: true });
+const frondMat = new THREE.MeshStandardMaterial({ color: 0x2f8f3f, roughness: 0.85, flatShading: true });
+const trunkGeo = new THREE.CylinderGeometry(0.13, 0.2, 2.6, 7);
+const frondGeo = new THREE.ConeGeometry(0.95, 1.5, 7);
+
+const palms = [];
+for (const [q, r] of palmCells) {
+  const cell = built.get(q + ',' + r);
+  if (!cell) continue;
+  const palm = new THREE.Group();
+
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+  trunk.position.y = 1.3;
+  trunk.castShadow = true;
+  palm.add(trunk);
+
+  for (let i = 0; i < 3; i++) {
+    const frond = new THREE.Mesh(frondGeo, frondMat);
+    frond.position.y = 2.5 + i * 0.42;
+    frond.scale.setScalar(1 - i * 0.22);
+    frond.castShadow = true;
+    palm.add(frond);
+  }
+
+  palm.position.set(cell.x, cell.topY, cell.z);
+  palm.rotation.y = (q * 1.7 + r * 2.3);
+  scene.add(palm);
+  palms.push(palm);
+}
+
+/* ------------------------------------------------- tower markers on the pads */
+const towerMat = new THREE.MeshStandardMaterial({ color: 0x3c3c46, roughness: 0.7, flatShading: true });
+const towerTopMat = new THREE.MeshStandardMaterial({ color: 0xb04a3a, roughness: 0.6, flatShading: true });
+for (const key of padSet) {
+  const cell = built.get(key);
+  if (!cell) continue;
+  const tower = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.9, 6), towerMat);
+  base.position.y = 0.45;
+  base.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.3, 6), towerTopMat);
+  cap.position.y = 1.05;
+  cap.castShadow = true;
+  tower.add(base, cap);
+  tower.position.set(cell.x, cell.topY, cell.z);
+  scene.add(tower);
+}
+
+/* ------------------------------------------------------------- animation */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const view = attachView(THREE, {
+  camera,
+  dom: renderer.domElement,
+  target,
+  azimuth: AZIMUTH,
+  elevation: ELEVATION,
+  distance: CAM_DIST,
+  viewSize: VIEW_SIZE,
+  onFrame: () => renderer.render(scene, camera),
+});
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  view.resize();
+});
+
+function render() {
+  renderer.render(scene, camera);
+}
+
+if (!reduceMotion) {
+  const clock = new THREE.Clock();
+  const animate = () => {
+    const t = clock.getElapsedTime();
+    water.position.y = Math.sin(t * 0.8) * 0.04;
+    for (let i = 0; i < palms.length; i++) {
+      palms[i].rotation.z = Math.sin(t * 1.1 + i) * 0.035;
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  };
+  animate();
+} else {
+  render();
+}
+</script>
+</body>
+</html>

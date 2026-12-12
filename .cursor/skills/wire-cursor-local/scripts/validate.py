@@ -154,6 +154,12 @@ def main() -> int:
     parser.add_argument("--out", default="")
     parser.add_argument("--max-tokens-coding", type=int, default=120)
     parser.add_argument("--max-tokens-agentic", type=int, default=120)
+    parser.add_argument(
+        "--completion-cap",
+        type=int,
+        default=0,
+        help="Forwarded to the Cursor agent token test (0 = no clamp)",
+    )
     args = parser.parse_args()
 
     results: list[dict[str, Any]] = []
@@ -250,6 +256,8 @@ def main() -> int:
         "--out",
         token_out,
     ]
+    if args.completion_cap:
+        token_cmd.extend(["--completion-cap", str(args.completion_cap)])
     print("[cursor-agent-token] running…", flush=True)
     token_rc = subprocess.call(token_cmd)
     results.append(
