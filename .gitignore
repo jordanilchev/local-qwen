@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 *.egg-info/
 .env
+.env.*
+.envrc
+.direnv
 .DS_Store
 hf.txt
 .claude/
