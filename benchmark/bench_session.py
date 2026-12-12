@@ -8,7 +8,8 @@ never mix results from different thermal windows.
 Usage:
     HF_HOME=~/Models/HuggingFace .venv/bin/python -m benchmark.bench_session
     BENCH_FAMILY=3.8-27b HF_HOME=~/Models/HuggingFace .venv/bin/python -m benchmark.bench_session
-    BENCH_METHODS=dflash2-mlx,ollama  # optional subset of DEFAULT_SESSION_METHODS
+    BENCH_FAMILY=qwen4   # oMLX-only; does not load MLX/Ollama/llama.cpp weights
+    BENCH_METHODS=dflash2-mlx,ollama  # optional subset of KNOWN_SESSION_METHODS
     BENCH_SESSION_ID=20260818T120000Z  # optional fixed session id
 """
 from __future__ import annotations
@@ -40,6 +41,7 @@ from benchmark._lib import (
     bench_dflash2_mlx,
     bench_mlx_plain,
     bench_ollama_chat,
+    bench_omlx_chat,
     bench_vllm_engine,
     check_output_token_parity,
     cooldown,
@@ -70,6 +72,8 @@ DEFAULT_SESSION_METHODS = (
     "ollama",
     "llamacpp",
 )
+# Opt-in. Not in the default list, so a full MLX-first session does not call oMLX.
+KNOWN_SESSION_METHODS = DEFAULT_SESSION_METHODS + ("omlx",)
 
 BENCH_FAMILY = os.environ.get("BENCH_FAMILY", "all").lower()
 SESSION_ID = os.environ.get("BENCH_SESSION_ID") or get_timestamp_iso8601()
@@ -91,16 +95,18 @@ def _families_to_run() -> list[ModelFamily]:
     return [get_family(BENCH_FAMILY)]
 
 
-def methods_to_run() -> list[str]:
+def methods_to_run(family: ModelFamily | None = None) -> list[str]:
     raw = os.environ.get("BENCH_METHODS", "").strip()
     if not raw:
+        if family is not None and family.default_methods:
+            return list(family.default_methods)
         return list(DEFAULT_SESSION_METHODS)
     requested = [m.strip() for m in raw.split(",") if m.strip()]
-    known = set(DEFAULT_SESSION_METHODS)
+    known = set(KNOWN_SESSION_METHODS)
     unknown = [m for m in requested if m not in known]
     if unknown:
         raise ValueError(
-            f"Unknown BENCH_METHODS {unknown}; known: {', '.join(DEFAULT_SESSION_METHODS)}"
+            f"Unknown BENCH_METHODS {unknown}; known: {', '.join(KNOWN_SESSION_METHODS)}"
         )
     return requested
 
@@ -374,6 +380,51 @@ def _ensure_ollama_server() -> None:
         wait_for_ollama_server(timeout_s=30)
 
 
+def _ensure_omlx_model(family: ModelFamily) -> None:
+    if not family.omlx_model:
+        raise RuntimeError(f"family {family.id} has no omlx_model")
+    url = family.omlx_base_url.rstrip("/") + "/models"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            data = json.loads(resp.read())
+    except Exception as exc:
+        raise RuntimeError(
+            f"oMLX not reachable at {family.omlx_base_url} ({exc}). "
+            "Start it with the Qwen4 serve command before this benchmark."
+        ) from exc
+    ids = [entry.get("id") for entry in data.get("data", [])]
+    if family.omlx_model not in ids:
+        raise RuntimeError(
+            f"oMLX at {family.omlx_base_url} has models {ids}, not {family.omlx_model!r}"
+        )
+    print(f"oMLX model ready: {family.omlx_model}", flush=True)
+
+
+def _run_omlx(family: ModelFamily, ts: str) -> None:
+    if not family.omlx_model:
+        return
+    _ensure_omlx_model(family)
+    print(f"\n{'='*70}\n  omlx · {family_label(family)} ({family.omlx_model})\n{'='*70}", flush=True)
+    results = _run_prompt_suites_for_method(
+        f"omlx · {family_label(family)}",
+        lambda pt: lambda: bench_omlx_chat(family.omlx_model, pt, base_url=family.omlx_base_url),
+        lambda: (lambda wp: bench_omlx_chat(family.omlx_model, wp, base_url=family.omlx_base_url)),
+    )
+    path = _write_method(
+        ts=ts,
+        method="omlx",
+        family=family,
+        model_ref=family.omlx_model,
+        results_dict=results,
+        extra={
+            "includes_http_overhead": True,
+            "omlx_base_url": family.omlx_base_url,
+            "mtp_enabled": True,
+        },
+    )
+    print(f"Wrote omlx → {path}", flush=True)
+
+
 def _run_ollama(family: ModelFamily, ts: str) -> None:
     if not family.ollama_ref:
         return
@@ -571,10 +622,14 @@ def run_family_session(family: ModelFamily) -> None:
 
     print(f"\n{'#'*70}", flush=True)
     print(f"  SESSION {SESSION_ID} · family {family.id} · ts {ts}", flush=True)
-    print(f"  Order: {' → '.join(methods_to_run())}", flush=True)
+    methods = methods_to_run(family)
+    print(f"  Order: {' → '.join(methods)}", flush=True)
     if family.notes:
         print(f"  Note: {family.notes}", flush=True)
     print(f"{'#'*70}", flush=True)
+
+    if "omlx" in methods:
+        _ensure_omlx_model(family)
 
     cooldown(PRE_BENCH_COOLDOWN_S, f"pre-bench: {family.id}")
     wait_for_thermal_idle(f"family {family.id} start")
@@ -586,13 +641,19 @@ def run_family_session(family: ModelFamily) -> None:
         "ddtree-mlx": lambda: _run_ddtree(family, ts),
         "ollama": lambda: _run_ollama(family, ts),
         "llamacpp": lambda: _run_llamacpp(family, ts),
+        "omlx": lambda: _run_omlx(family, ts),
     }
-    for step_name in methods_to_run():
+    errors: list[str] = []
+    for step_name in methods:
         try:
             step_fns[step_name]()
         except Exception as exc:
+            errors.append(step_name)
             print(f"ERROR {step_name} {family.id}: {exc}", flush=True)
+            continue
         wait_for_thermal_idle(f"after {step_name}")
+    if errors and len(errors) == len(methods):
+        raise SystemExit(1)
 
 
 def main() -> None:

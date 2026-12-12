@@ -84,6 +84,46 @@ def test_bench_methods_env_filters_session_steps(monkeypatch):
 def test_model_families_include_38():
     ids = {f.id for f in MODEL_FAMILIES}
     assert "3.8-27b" in ids
+    assert "qwen4" not in ids
+
+
+def test_qwen4_family_is_omlx_only():
+    from benchmark.bench_session import methods_to_run
+
+    family = get_family("qwen4")
+    assert family.omlx_model == "Qwen4-35B-A3B-oQ4e-mtp"
+    assert family.mlx_ref is None
+    assert family.ollama_ref is None
+    assert family.default_methods == ("omlx",)
+    assert methods_to_run(family) == ["omlx"]
+
+
+def test_openai_sse_usage_and_first_text():
+    from benchmark._lib import OpenAISSEAccum, accumulate_openai_sse_chunk
+
+    acc = OpenAISSEAccum()
+    assert accumulate_openai_sse_chunk(
+        {"choices": [{"delta": {"role": "assistant"}}]}, acc
+    ) is False
+    assert accumulate_openai_sse_chunk(
+        {"choices": [{"delta": {"content": "def "}}]}, acc
+    ) is True
+    assert accumulate_openai_sse_chunk(
+        {"choices": [{"delta": {"content": "lru"}}]}, acc
+    ) is False
+    assert accumulate_openai_sse_chunk(
+        {
+            "choices": [],
+            "usage": {
+                "completion_tokens": 200,
+                "prompt_tokens_details": {"cached_tokens": 0},
+            },
+        },
+        acc,
+    ) is False
+    assert acc.saw_text is True
+    assert acc.completion_tokens == 200
+    assert acc.cached_tokens == 0
 
 
 def test_load_ddtree_runtime_requires_drafter():

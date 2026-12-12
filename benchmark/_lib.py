@@ -115,6 +115,7 @@ class RunMetrics:
     total_ms: float
     ttft_prefill_us_ms: float | None = None
     output_token_ids: tuple[int, ...] = ()
+    cached_tokens: int | None = None
 
 
 # ── Chat formatting ────────────────────────────────────────────────────────────
@@ -239,6 +240,8 @@ def runs_to_result_dict(runs: list[RunMetrics], extra: Optional[dict[str, Any]] 
     prefill_runs = [r.ttft_prefill_us_ms for r in runs if r.ttft_prefill_us_ms is not None]
     if prefill_runs:
         payload["ttft_prefill_us_ms_runs"] = prefill_runs
+    if all(r.cached_tokens is not None for r in runs):
+        payload["cached_tokens_runs"] = [r.cached_tokens for r in runs]
     if extra:
         payload.update(extra)
     return payload
@@ -633,6 +636,107 @@ def bench_ollama_chat(model: str, prompt_text: str, max_tokens: int = MAX_TOKENS
     tokens = eval_count if eval_count > 0 else 1
     decode_tps = decode_tps_from_wallclock(tokens, ttft_ms, total_ms)
     return RunMetrics(ttft_ms, decode_tps, tokens, total_ms, output_token_ids=())
+
+
+@dataclass
+class OpenAISSEAccum:
+    """First-text flag and usage totals from one streamed chat completion."""
+
+    saw_text: bool = False
+    completion_tokens: int = 0
+    cached_tokens: int | None = None
+
+
+def accumulate_openai_sse_chunk(chunk: dict, acc: OpenAISSEAccum) -> bool:
+    """Fold one SSE JSON object. Return True on the first generated text."""
+    first = False
+    choices = chunk.get("choices") or []
+    if choices:
+        delta = choices[0].get("delta") or {}
+        text = delta.get("content") or delta.get("reasoning_content") or ""
+        if text and not acc.saw_text:
+            acc.saw_text = True
+            first = True
+    usage = chunk.get("usage")
+    if isinstance(usage, dict):
+        raw_count = usage.get("completion_tokens")
+        if raw_count:
+            acc.completion_tokens = int(raw_count)
+        details = usage.get("prompt_tokens_details") or {}
+        if isinstance(details, dict) and details.get("cached_tokens") is not None:
+            acc.cached_tokens = int(details["cached_tokens"])
+    return first
+
+
+def bench_omlx_chat(
+    model: str,
+    prompt_text: str,
+    max_tokens: int = MAX_TOKENS,
+    base_url: str = "http://127.0.0.1:8000/v1",
+) -> RunMetrics:
+    """Stream oMLX /v1/chat/completions. Wall-clock TTFT and decode; tokens from usage."""
+    root = base_url.rstrip("/")
+    url = root if root.endswith("/chat/completions") else f"{root}/chat/completions"
+    api_key = os.environ.get("OMLX_API_KEY", "local")
+    payload = json.dumps({
+        "model": model,
+        "messages": chat_messages(prompt_text),
+        "max_tokens": max_tokens,
+        "temperature": 0,
+        "seed": DEFAULT_SAMPLING["seed"],
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        "enable_thinking": False,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }).encode()
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+    )
+
+    t0 = time.perf_counter()
+    t_first: float | None = None
+    acc = OpenAISSEAccum()
+    try:
+        with urllib.request.urlopen(req, timeout=600) as resp:
+            for raw in resp:
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data: "):
+                    continue
+                body = line[6:]
+                if body == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(body)
+                except json.JSONDecodeError:
+                    continue
+                if accumulate_openai_sse_chunk(chunk, acc) and t_first is None:
+                    t_first = time.perf_counter()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(
+            f"oMLX /v1/chat/completions HTTP {exc.code} for model {model!r}: {detail}"
+        ) from exc
+
+    t_end = time.perf_counter()
+    tokens = acc.completion_tokens
+    if t_first is None:
+        return RunMetrics(
+            0.0, 0.0, tokens, (t_end - t0) * 1000.0,
+            output_token_ids=(), cached_tokens=acc.cached_tokens,
+        )
+
+    ttft_ms = (t_first - t0) * 1000.0
+    total_ms = (t_end - t0) * 1000.0
+    decode_tps = decode_tps_from_wallclock(tokens if tokens > 0 else 1, ttft_ms, total_ms)
+    return RunMetrics(
+        ttft_ms, decode_tps, tokens, total_ms,
+        output_token_ids=(), cached_tokens=acc.cached_tokens,
+    )
 
 
 def ollama_unload(model: str) -> None:

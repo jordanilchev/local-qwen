@@ -14,14 +14,24 @@ Benchmarks and scripts for running large language models locally on Apple Silico
 
 ## Benchmark Results
 
-**Session:** `20260819T044632Z` (2026-08-19, one `session_id` for all families).  
-**Prompts:** 3 coding prompts (`code-algo` · `code-async` · `code-cache`) at up to 200 generated tokens each.  
-**Sampling:** greedy (temperature=0, seed=42 where supported), `enable_thinking=False`.  
-**Metric:** decode tok/s (wall clock after first token) and TTFT (ms); per-run token counts in JSON.  
-**Method:** `benchmark.bench_session` runs every backend in **one thermal session** per model family, **MLX first**: plain-mlx → vllm-mlx → ddtree → ollama → llama.cpp. 2 warmups + 5 timed runs, 60 s between runs, median reported. **Avg tok/s** is the mean of per-prompt medians.  
-**Software this session:** mlx 0.32.1 · mlx-lm 0.31.3 · Ollama 0.32.14 · vllm-mlx 0.2.9.
+Coding prompts (`code-algo`, `code-async`, `code-cache`), 200 tokens, greedy, 2 warmups + 5 runs, median. **Avg tok/s** is the mean of those medians. Decode is wall-clock after the first token.
 
-Summarize: `.venv/bin/python -m benchmark.summarize --session-id 20260819T044632Z`
+### Qwen 4 — 35B-A3B
+
+Session `20261212T151335Z`. oMLX `Qwen4-35B-A3B-oQ4e-mtp`, MTP on, thinking off. The 10-minute thermal wait expired with load still above 1.5.
+
+| Prompt | tok/s | TTFT (ms) |
+|--------|------:|----------:|
+| code-algo | 37.9 | 252 |
+| code-async | 28.1 | 337 |
+| code-cache | 39.2 | 264 |
+| **Avg** | **35.1** | 284 |
+
+`benchmark/results/omlx_Qwen4-35B-A3B-oQ4e-mtp_20261212T151335Z.json`
+
+### Earlier families
+
+Session `20260819T044632Z` unless a row says otherwise. Order: plain-mlx → vllm-mlx → ddtree → ollama → llama.cpp. mlx 0.32.1 · mlx-lm 0.31.3 · Ollama 0.32.14 · vllm-mlx 0.2.9.
 
 ### Qwen 3.8 — 27B dense
 
@@ -106,7 +116,7 @@ No thermal split this session: plain MLX and vllm-mlx held ~6.6 tok/s on all thr
 
 ### Methodology / caveats
 
-- **Single-session rule:** published comparisons must share the same `session_id` in JSON (set automatically by `run_all_benches.sh`). Cross-family tables are `20260819T044632Z`; 3.8 DFlash2 vs Q4 Ollama is `20260819T192413Z`; Unsloth llama.cpp re-bench is `20260820T162554Z`.
+- **Single-session rule:** compare rows that share a `session_id`. Qwen 4 is `20261212T151335Z`. Cross-family tables are `20260819T044632Z`; 3.8 DFlash2 vs Q4 Ollama is `20260819T192413Z`; Unsloth llama.cpp is `20260820T162554Z`.
 - All runs on a fanless M4 MacBook Air (32 GB UMA). 60 s between timed runs; 90 s thermal floor between methods; 180 s between families.
 - Software this session: mlx 0.32.1, mlx-lm 0.31.3, Ollama 0.32.14, vllm-mlx 0.2.9. Older pins and May 2025 mixed-session JSONs live in [`benchmark/ENVIRONMENT.md`](benchmark/ENVIRONMENT.md).
 - Ollama uses `/api/chat` with `think: false` (localhost HTTP overhead). 3.8 fair 4-bit tag is `qwen3.8:27b-q4_K_M`; `27b-mlx` is NVFP4 (same digest as `27b-nvfp4`). 3.6 tags are GGUF-Q4_K_M.
@@ -123,7 +133,7 @@ Separate from the tok/s sessions above. It is not a `benchmark/` family and `run
 
 Two models each build the same isometric hex island (six slabs per cell, top sixth grass, palms). The page shows them side by side. See [`threejs-bench/README.md`](threejs-bench/README.md).
 
-Qwen 4 wrote its scene in one call: 317 prompt tokens, 0 cached, 3,025 completion tokens, **33.1 tok/s** decode. Not part of the tok/s tables above.
+Qwen 4, one call: 317 prompt tokens, 3,025 completion tokens, **33.1 tok/s** decode. Not the coding table above.
 
 ---
 
@@ -276,6 +286,7 @@ curl http://localhost:8007/v1/chat/completions \
 **One model family:**
 
 ```bash
+BENCH_FAMILY=qwen4 .venv/bin/python -m benchmark.bench_session
 BENCH_FAMILY=3.8-27b HF_HOME=~/Models/HuggingFace .venv/bin/python -m benchmark.bench_session
 BENCH_FAMILY=3.6-35b-moe HF_HOME=~/Models/HuggingFace .venv/bin/python -m benchmark.bench_session
 ```

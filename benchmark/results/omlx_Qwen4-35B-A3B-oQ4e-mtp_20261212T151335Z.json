@@ -1,0 +1,175 @@
+{
+  "ts": "20261212T151335Z",
+  "session_id": "20261212T151335Z",
+  "family_id": "qwen4",
+  "host": "M4-MBA-32GB",
+  "method": "omlx",
+  "model_label": "Qwen4-35B-A3B [oQ4e-mtp]",
+  "model_ref": "Qwen4-35B-A3B-oQ4e-mtp",
+  "drafter_ref": null,
+  "tree_budget": null,
+  "sampling": {
+    "temperature": 0,
+    "seed": 42,
+    "max_tokens": 200,
+    "enable_thinking": false
+  },
+  "warmups": 2,
+  "runs_per_prompt": 5,
+  "prompt_set": "coding",
+  "results": [
+    {
+      "prompt": "code-algo",
+      "ttft_ms_runs": [
+        494.59795802249573,
+        216.59466699929908,
+        251.89908299944364,
+        202.00879199546762,
+        357.7262090111617
+      ],
+      "decode_tps_runs": [
+        37.8400281254242,
+        40.27264648882763,
+        38.538840843923126,
+        37.88625777301765,
+        29.691560267274436
+      ],
+      "completion_tokens_runs": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "total_ms_runs": [
+        5753.57925001299,
+        5157.913833972998,
+        5415.520915994421,
+        5454.5729589881375,
+        7059.967459004838
+      ],
+      "ttft_ms_median": 251.89908299944364,
+      "decode_tps_median": 37.88625777301765,
+      "completion_tokens_median": 200,
+      "total_ms_median": 5454.5729589881375,
+      "output_token_ids_sample_runs": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "cached_tokens_runs": [
+        0,
+        44,
+        44,
+        44,
+        44
+      ],
+      "avg_acceptance": null
+    },
+    {
+      "prompt": "code-async",
+      "ttft_ms_runs": [
+        1167.329208983574,
+        283.39949998189695,
+        341.74849998089485,
+        274.2283330007922,
+        337.00141598819755
+      ],
+      "decode_tps_runs": [
+        28.073891731824638,
+        28.093088283187516,
+        28.078110315038675,
+        28.136168476219552,
+        30.39868350786654
+      ],
+      "completion_tokens_runs": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "total_ms_runs": [
+        8255.765749985585,
+        7366.992374998517,
+        7429.120041982969,
+        7346.975291002309,
+        6883.3375409885775
+      ],
+      "ttft_ms_median": 337.00141598819755,
+      "decode_tps_median": 28.093088283187516,
+      "completion_tokens_median": 200,
+      "total_ms_median": 7366.992374998517,
+      "output_token_ids_sample_runs": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "cached_tokens_runs": [
+        0,
+        68,
+        68,
+        68,
+        68
+      ],
+      "avg_acceptance": null
+    },
+    {
+      "prompt": "code-cache",
+      "ttft_ms_runs": [
+        1091.2314169981983,
+        241.44533299840987,
+        269.36041700537317,
+        264.4181670038961,
+        226.70791600830853
+      ],
+      "decode_tps_runs": [
+        32.426590537573176,
+        37.349978072101145,
+        39.532651878934196,
+        39.21734045882838,
+        39.4976334349284
+      ],
+      "completion_tokens_runs": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "total_ms_runs": [
+        7228.170166985365,
+        5569.427042006282,
+        5303.174000000581,
+        5338.7041249952745,
+        5264.984458015533
+      ],
+      "ttft_ms_median": 264.4181670038961,
+      "decode_tps_median": 39.21734045882838,
+      "completion_tokens_median": 200,
+      "total_ms_median": 5338.7041249952745,
+      "output_token_ids_sample_runs": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "cached_tokens_runs": [
+        0,
+        68,
+        68,
+        68,
+        68
+      ],
+      "avg_acceptance": null
+    }
+  ],
+  "includes_http_overhead": true,
+  "omlx_base_url": "http://127.0.0.1:8000/v1",
+  "mtp_enabled": true
+}
