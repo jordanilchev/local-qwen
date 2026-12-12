@@ -14,11 +14,11 @@ BLOCK = """# BEGIN wire-grok-qwen4
 [model.qwen4]
 model = "Qwen4-35B-A3B-oQ4e-mtp"
 base_url = "http://127.0.0.1:8000/v1"
-name = "Qwen4 35B"
+name = "[local] Qwen4 35B"
 description = "Local oMLX Qwen4-35B-A3B oQ4e-mtp (thinking on)"
 api_backend = "chat_completions"
 api_key = "local"
-context_window = 8192
+context_window = 16384
 max_completion_tokens = 4096
 temperature = 0.0
 vision = false
