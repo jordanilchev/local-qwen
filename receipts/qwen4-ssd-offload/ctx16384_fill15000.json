@@ -1,0 +1,17 @@
+{
+  "ts": "20261212T190446Z",
+  "model": "Qwen4-35B-A3B-oQ4e-mtp",
+  "max_model_len": 16384,
+  "fill_tokens_target": 15000,
+  "footprint_gb_before": 0.390625,
+  "pid": 17034,
+  "ok": true,
+  "wall_s": 10.553347166976891,
+  "prompt_tokens": 14682,
+  "completion_tokens": 1,
+  "cached_tokens": 12288,
+  "content_preview": "OK",
+  "error": null,
+  "footprint_gb_after": 23.0,
+  "max_model_len_after": 16384
+}

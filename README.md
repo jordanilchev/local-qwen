@@ -19,7 +19,7 @@ Coding prompts (`code-algo`, `code-async`, `code-cache`), 200 tokens, greedy, 2 
 
 ### Qwen 4 — 35B-A3B · [receipts](receipts/qwen4-ssd-offload/)
 
-oMLX `Qwen4-35B-A3B-oQ4e-mtp`, context **8192**, MTP on, **PLE SSD offload** (n-gram table on disk → ~21.3 GB wired).
+oMLX `Qwen4-35B-A3B-oQ4e-mtp`, context **16384** (eval: 8k/16k fine; 32k fits but cold ~25k prefill ~88 s TTFT and ~9 tok/s decode), MTP on, **PLE SSD offload** (n-gram table on disk → ~21–24 GB wired).
 
 Session `20261212T151335Z`, thinking off. Thermal wait hit the 10-minute cap with load still above 1.5.
 

@@ -5,7 +5,20 @@ Local `Qwen4-35B-A3B-oQ4e-mtp` on oMLX (M4 Air 32 GB). Two SSD paths matter:
 1. **PLE SSD offload** (`qwen4_ple_ssd_offload`) — the ~20B n-gram table stays on disk. Serve footprint is about **21.3 GB** wired, so the model fits under a 24 GB memory guard instead of needing the full ~34 GB resident.
 2. **Paged SSD prefix cache** — full **2048-token** blocks under `~/.omlx/cache`. Shared system prompts that clear one block skip most prefill on later requests.
 
-Context window for this serve: **8192**. MTP on. Machine bandwidth **120 GB/s**.
+Context window for this serve: **16384** (settled after a push eval). MTP on. Machine bandwidth **120 GB/s**.
+
+## Context window push (2026-12-12)
+
+Same quant, PLE SSD offload. Metal recommended working set ~25 GB caps the useful guard.
+
+| Window | Probe | Prompt tokens | Cached | Wall | Footprint | Notes |
+|-------:|-------|--------------:|-------:|-----:|----------:|-------|
+| 8192 | repetitive fill | 7393 | 6144 | 5.7 s | 23 GB | OK |
+| 16384 | repetitive fill | 14682 | 12288 | 10.6 s | 23 GB | OK — daily default |
+| 32768 | repetitive fill | 29329 | 24576 | 18.4 s | 24 GB | OK capacity |
+| 32768 | unique uncached | 25264 | 0 | 89 s | 24 GB | OK but TTFT 88 s, decode ~9.4 tok/s, soft memory pressure |
+
+JSON: `ctx8192_fill7500.json`, `ctx16384_fill15000.json`, `ctx32768_fill30000.json`, `ctx32768_unique_ladder.json`. Probe helper: `scripts/eval_qwen4_context.py`.
 
 ## Coding session (thinking off)
 

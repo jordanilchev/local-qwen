@@ -1,0 +1,39 @@
+{
+  "footprint": "python [17333]: 64-bit    Footprint: 24 GB (16384 bytes per page)",
+  "results": [
+    {
+      "target": 12000,
+      "ok": true,
+      "wall_s": 89.29,
+      "usage": {
+        "prompt_tokens": 25264,
+        "completion_tokens": 9,
+        "total_tokens": 25273,
+        "input_tokens": 25264,
+        "output_tokens": 9,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "time_to_first_token": 88.31,
+        "total_time": 89.27,
+        "prompt_eval_duration": 88.31,
+        "generation_duration": 0.96,
+        "prompt_tokens_per_second": 286.09,
+        "generation_tokens_per_second": 9.39
+      },
+      "preview": "OK f6900989",
+      "error": null
+    },
+    {
+      "target": 20000,
+      "ok": false,
+      "wall_s": 0.01,
+      "usage": null,
+      "preview": null,
+      "error": "HTTP 400: {\"error\":{\"message\":\"Prompt is too long: 42076 tokens > 32768 maximum context length\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"context_length_exceeded\"}}"
+    }
+  ]
+}
