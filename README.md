@@ -23,21 +23,21 @@ oMLX `Qwen4-35B-A3B-oQ4e-mtp`, context **8192**, MTP on, **PLE SSD offload** (n-
 
 Session `20261212T151335Z`, thinking off. Thermal wait hit the 10-minute cap with load still above 1.5.
 
-| Prompt | tok/s p50 | TTFT p50 | TTFT p99 | CPU p50 | CPU p99 |
-|--------|----------:|---------:|---------:|--------:|--------:|
-| code-algo | 37.9 | 252 | 489 | 29% | 31% |
-| code-async | 28.1 | 337 | 1134 | 30% | 31% |
-| code-cache | 39.2 | 264 | 1058 | 31% | 32% |
-| **Avg** | **35.1** | 284 | — | 30% | — |
+| Prompt | tok/s p50 | TTFT p50 (ms) | TTFT p99 (ms) | CPU p50 (%) | CPU p99 (%) |
+|--------|----------:|--------------:|--------------:|------------:|------------:|
+| code-algo | 37.9 | 252 | 489 | 29 | 31 |
+| code-async | 28.1 | 337 | 1134 | 30 | 31 |
+| code-cache | 39.2 | 264 | 1058 | 31 | 32 |
+| **Avg** | **35.1** | 284 | — | 30 | — |
 
 Session `20261212T165408Z`, thinking on (`BENCH_ENABLE_THINKING=1`). Same fair protocol.
 
-| Prompt | tok/s p50 | TTFT p50 | TTFT p99 | CPU p50 | CPU p99 |
-|--------|----------:|---------:|---------:|--------:|--------:|
-| code-algo | 32.5 | 230 | 270 | 33% | 43% |
-| code-async | 35.5 | 199 | 255 | 43% | 46% |
-| code-cache | 34.5 | 218 | 247 | 44% | 47% |
-| **Avg** | **34.2** | 216 | — | 40% | — |
+| Prompt | tok/s p50 | TTFT p50 (ms) | TTFT p99 (ms) | CPU p50 (%) | CPU p99 (%) |
+|--------|----------:|--------------:|--------------:|------------:|------------:|
+| code-algo | 32.5 | 230 | 270 | 33 | 43 |
+| code-async | 35.5 | 199 | 255 | 43 | 46 |
+| code-cache | 34.5 | 218 | 247 | 44 | 47 |
+| **Avg** | **34.2** | 216 | — | 40 | — |
 
 p50/p99 from the five timed runs (CPU from three later samples on the first session). 100% CPU = one core (~3% of 10). GPU not included.
 

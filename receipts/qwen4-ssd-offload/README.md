@@ -24,12 +24,12 @@ CPU during decode ≈ **30% of one core** (~3% of 10 cores). JSON: `omlx_Qwen4-3
 
 Same fair protocol: session `20261212T165408Z`, `BENCH_ENABLE_THINKING=1`.
 
-| Prompt | tok/s p50 | TTFT p50 (ms) | TTFT p99 (ms) | CPU p50 |
-|--------|----------:|--------------:|--------------:|--------:|
-| code-algo | 32.5 | 230 | 270 | 33% |
-| code-async | 35.5 | 199 | 255 | 43% |
-| code-cache | 34.5 | 218 | 247 | 44% |
-| **Avg** | **34.2** | 216 | — | 40% |
+| Prompt | tok/s p50 | TTFT p50 (ms) | TTFT p99 (ms) | CPU p50 (%) |
+|--------|----------:|--------------:|--------------:|------------:|
+| code-algo | 32.5 | 230 | 270 | 33 |
+| code-async | 35.5 | 199 | 255 | 43 |
+| code-cache | 34.5 | 218 | 247 | 44 |
+| **Avg** | **34.2** | 216 | — | 40 |
 
 Close to thinking-off under the fair cooldown protocol (unlike the non-fair parallel probe below). JSON: `omlx_Qwen4-35B-A3B-oQ4e-mtp_20261212T165408Z.json`.
 
