@@ -20,7 +20,7 @@ Grok Build is the product. It reads `~/.grok/config.toml` and can call `http://1
 
 `up.sh` writes the `[model.qwen4]` block if needed, starts oMLX when port 8000 is down, then runs `validate.py` with `--completion-cap 200`.
 
-The oMLX cap is `max_tokens` 256 and `max_context_window` 8192 in `~/.omlx/model_settings.json`. The Grok entry sets `max_completion_tokens` 256 and `context_window` 8192 to match. The cap keeps the shared token test's last turn inside that limit.
+oMLX `enable_thinking` is on for this model. `max_tokens` is 4096 and `max_context_window` is 8192 in `~/.omlx/model_settings.json`. The Grok entry sets `max_completion_tokens` 4096, `context_window` 8192, and `supports_reasoning_effort = true`.
 
 ## After it passes
 

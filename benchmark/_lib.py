@@ -116,6 +116,8 @@ class RunMetrics:
     ttft_prefill_us_ms: float | None = None
     output_token_ids: tuple[int, ...] = ()
     cached_tokens: int | None = None
+    # Process CPU over the request. 100 = one full core (Activity Monitor scale).
+    cpu_pct: float | None = None
 
 
 # ── Chat formatting ────────────────────────────────────────────────────────────
@@ -213,6 +215,81 @@ def sample_output_tokens(token_ids: list[int] | tuple[int, ...]) -> tuple[int, .
     return tuple(token_ids[:OUTPUT_TOKEN_SAMPLE])
 
 
+def cpu_percent_of_core(cpu_time_ns: int, wall_s: float) -> float:
+    """CPU time over wall time. 100 means one core was busy the whole interval."""
+    if wall_s <= 0 or cpu_time_ns <= 0:
+        return 0.0
+    return (cpu_time_ns / 1e9) / wall_s * 100.0
+
+
+def _mach_ticks_to_ns(ticks: int) -> int:
+    """proc_pid_rusage times are mach absolute ticks on this OS, not nanoseconds."""
+    import ctypes
+
+    class _Timebase(ctypes.Structure):
+        _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+    libc = ctypes.CDLL(None)
+    fn = libc.mach_timebase_info
+    fn.argtypes = [ctypes.POINTER(_Timebase)]
+    fn.restype = ctypes.c_int
+    info = _Timebase()
+    if fn(ctypes.byref(info)) != 0 or info.denom == 0:
+        return ticks
+    return ticks * int(info.numer) // int(info.denom)
+
+
+def process_cpu_time_ns(pid: int) -> int | None:
+    """User + system CPU time for one process, in nanoseconds. macOS only."""
+    if os.uname().sysname != "Darwin":
+        return None
+    import ctypes
+
+    class _RUsageInfoV0(ctypes.Structure):
+        _fields_ = [
+            ("ri_uuid", ctypes.c_uint8 * 16),
+            ("ri_user_time", ctypes.c_uint64),
+            ("ri_system_time", ctypes.c_uint64),
+            ("ri_pkg_idle_wkups", ctypes.c_uint64),
+            ("ri_interrupt_wkups", ctypes.c_uint64),
+            ("ri_pageins", ctypes.c_uint64),
+            ("ri_wired_size", ctypes.c_uint64),
+            ("ri_resident_size", ctypes.c_uint64),
+            ("ri_phys_footprint", ctypes.c_uint64),
+            ("ri_proc_start_abstime", ctypes.c_uint64),
+            ("ri_proc_exit_abstime", ctypes.c_uint64),
+        ]
+
+    libc = ctypes.CDLL(None)
+    fn = libc.proc_pid_rusage
+    fn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.POINTER(_RUsageInfoV0)]
+    fn.restype = ctypes.c_int
+    info = _RUsageInfoV0()
+    if fn(pid, 0, ctypes.byref(info)) != 0:
+        return None
+    return _mach_ticks_to_ns(int(info.ri_user_time + info.ri_system_time))
+
+
+def listener_pid(port: int) -> int | None:
+    """PID listening on TCP port, if lsof can see it."""
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in out.stdout.split():
+        if line.isdigit():
+            return int(line)
+    return None
+
+
 def decode_tps_from_wallclock(completion_tokens: int, ttft_ms: float, total_ms: float) -> float:
     """Decode tok/s excluding TTFT; returns 0 when fewer than 2 tokens."""
     if completion_tokens <= 1:
@@ -242,6 +319,9 @@ def runs_to_result_dict(runs: list[RunMetrics], extra: Optional[dict[str, Any]] 
         payload["ttft_prefill_us_ms_runs"] = prefill_runs
     if all(r.cached_tokens is not None for r in runs):
         payload["cached_tokens_runs"] = [r.cached_tokens for r in runs]
+    if all(r.cpu_pct is not None for r in runs):
+        payload["cpu_pct_runs"] = [r.cpu_pct for r in runs]
+        payload["cpu_pct_median"] = median_run_field(runs, "cpu_pct")
     if extra:
         payload.update(extra)
     return payload
@@ -313,9 +393,10 @@ def run_prompt_suite(
         print(f"  [run {i}/{runs}] ", end="", flush=True)
         metrics = bench_fn()
         timed_runs.append(metrics)
+        cpu = f"  cpu {metrics.cpu_pct:.0f}%" if metrics.cpu_pct is not None else ""
         print(
             f"TTFT {metrics.ttft_ms:.1f}ms  decode {metrics.decode_tps:.1f} tok/s"
-            f"  ({metrics.completion_tokens} tok)",
+            f"  ({metrics.completion_tokens} tok){cpu}",
             flush=True,
         )
 
@@ -645,6 +726,7 @@ class OpenAISSEAccum:
     saw_text: bool = False
     completion_tokens: int = 0
     cached_tokens: int | None = None
+    reasoning_tokens: int | None = None
 
 
 def accumulate_openai_sse_chunk(chunk: dict, acc: OpenAISSEAccum) -> bool:
@@ -665,7 +747,17 @@ def accumulate_openai_sse_chunk(chunk: dict, acc: OpenAISSEAccum) -> bool:
         details = usage.get("prompt_tokens_details") or {}
         if isinstance(details, dict) and details.get("cached_tokens") is not None:
             acc.cached_tokens = int(details["cached_tokens"])
+        cdetails = usage.get("completion_tokens_details") or {}
+        if isinstance(cdetails, dict) and cdetails.get("reasoning_tokens") is not None:
+            acc.reasoning_tokens = int(cdetails["reasoning_tokens"])
     return first
+
+
+def omlx_enable_thinking_requested() -> bool:
+    """BENCH_ENABLE_THINKING=1 turns thinking on for oMLX coding benches."""
+    return os.environ.get("BENCH_ENABLE_THINKING", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
 
 
 def bench_omlx_chat(
@@ -673,11 +765,14 @@ def bench_omlx_chat(
     prompt_text: str,
     max_tokens: int = MAX_TOKENS,
     base_url: str = "http://127.0.0.1:8000/v1",
+    *,
+    enable_thinking: bool | None = None,
 ) -> RunMetrics:
     """Stream oMLX /v1/chat/completions. Wall-clock TTFT and decode; tokens from usage."""
     root = base_url.rstrip("/")
     url = root if root.endswith("/chat/completions") else f"{root}/chat/completions"
     api_key = os.environ.get("OMLX_API_KEY", "local")
+    thinking = omlx_enable_thinking_requested() if enable_thinking is None else enable_thinking
     payload = json.dumps({
         "model": model,
         "messages": chat_messages(prompt_text),
@@ -686,8 +781,8 @@ def bench_omlx_chat(
         "seed": DEFAULT_SAMPLING["seed"],
         "stream": True,
         "stream_options": {"include_usage": True},
-        "enable_thinking": False,
-        "chat_template_kwargs": {"enable_thinking": False},
+        "enable_thinking": thinking,
+        "chat_template_kwargs": {"enable_thinking": thinking},
     }).encode()
     req = urllib.request.Request(
         url,
@@ -697,6 +792,12 @@ def bench_omlx_chat(
             "Authorization": f"Bearer {api_key}",
         },
     )
+
+    from urllib.parse import urlparse
+
+    parsed = urlparse(root if "://" in root else f"http://{root}")
+    server_pid = listener_pid(parsed.port or 80)
+    cpu_before = process_cpu_time_ns(server_pid) if server_pid is not None else None
 
     t0 = time.perf_counter()
     t_first: float | None = None
@@ -724,10 +825,15 @@ def bench_omlx_chat(
 
     t_end = time.perf_counter()
     tokens = acc.completion_tokens
+    cpu_pct = None
+    if cpu_before is not None and server_pid is not None:
+        cpu_after = process_cpu_time_ns(server_pid)
+        if cpu_after is not None:
+            cpu_pct = cpu_percent_of_core(cpu_after - cpu_before, t_end - t0)
     if t_first is None:
         return RunMetrics(
             0.0, 0.0, tokens, (t_end - t0) * 1000.0,
-            output_token_ids=(), cached_tokens=acc.cached_tokens,
+            output_token_ids=(), cached_tokens=acc.cached_tokens, cpu_pct=cpu_pct,
         )
 
     ttft_ms = (t_first - t0) * 1000.0
@@ -735,7 +841,7 @@ def bench_omlx_chat(
     decode_tps = decode_tps_from_wallclock(tokens if tokens > 0 else 1, ttft_ms, total_ms)
     return RunMetrics(
         ttft_ms, decode_tps, tokens, total_ms,
-        output_token_ids=(), cached_tokens=acc.cached_tokens,
+        output_token_ids=(), cached_tokens=acc.cached_tokens, cpu_pct=cpu_pct,
     )
 
 

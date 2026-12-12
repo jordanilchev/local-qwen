@@ -1,0 +1,50 @@
+{
+  "ts": "20261212T165000Z",
+  "kind": "shared_prefix_concurrency",
+  "model": "Qwen4-35B-A3B-oQ4e-mtp",
+  "enable_thinking": false,
+  "max_tokens": 128,
+  "shared_system_prompt_tokens": 2534,
+  "notes": "oMLX paged SSD prefix cache; full block 2048 tokens. Not a fair thermal session.",
+  "results": [
+    {
+      "setup": "sequential_shared",
+      "wall_s": 9.57,
+      "aggregate_tok_s": 21.1,
+      "cached_tokens": 2522
+    },
+    {
+      "setup": "concurrent_shared_c4",
+      "wall_s": 7.48,
+      "aggregate_tok_s": 27.0,
+      "cached_tokens": [
+        2534,
+        2533,
+        2534,
+        2534
+      ]
+    },
+    {
+      "setup": "concurrent_unique_c4",
+      "wall_s": 32.2,
+      "aggregate_tok_s": 7.3,
+      "cached_tokens": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "setup": "concurrent_nosys_c4",
+      "wall_s": 11.43,
+      "aggregate_tok_s": 18.5,
+      "cached_tokens": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

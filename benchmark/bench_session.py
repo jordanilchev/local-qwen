@@ -43,6 +43,7 @@ from benchmark._lib import (
     bench_ollama_chat,
     bench_omlx_chat,
     bench_vllm_engine,
+    omlx_enable_thinking_requested,
     check_output_token_parity,
     cooldown,
     wait_for_thermal_idle,
@@ -420,6 +421,7 @@ def _run_omlx(family: ModelFamily, ts: str) -> None:
             "includes_http_overhead": True,
             "omlx_base_url": family.omlx_base_url,
             "mtp_enabled": True,
+            "enable_thinking": omlx_enable_thinking_requested(),
         },
     )
     print(f"Wrote omlx → {path}", flush=True)

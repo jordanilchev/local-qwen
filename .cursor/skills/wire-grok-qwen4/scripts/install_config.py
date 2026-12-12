@@ -15,14 +15,14 @@ BLOCK = """# BEGIN wire-grok-qwen4
 model = "Qwen4-35B-A3B-oQ4e-mtp"
 base_url = "http://127.0.0.1:8000/v1"
 name = "Qwen4 35B"
-description = "Local oMLX Qwen4-35B-A3B oQ4e-mtp"
+description = "Local oMLX Qwen4-35B-A3B oQ4e-mtp (thinking on)"
 api_backend = "chat_completions"
 api_key = "local"
 context_window = 8192
-max_completion_tokens = 256
+max_completion_tokens = 4096
 temperature = 0.0
 vision = false
-supports_reasoning_effort = false
+supports_reasoning_effort = true
 # END wire-grok-qwen4
 """
 
@@ -48,6 +48,8 @@ def self_test() -> None:
     assert 'default = "default"' in first
     assert first.count(BEGIN) == 1
     assert 'model = "Qwen4-35B-A3B-oQ4e-mtp"' in first
+    assert "max_completion_tokens = 4096" in first
+    assert "supports_reasoning_effort = true" in first
     second = apply(first)
     assert second == first
     assert apply("").count("[model.qwen4]") == 1

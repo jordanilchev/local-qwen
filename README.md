@@ -19,16 +19,20 @@ Coding prompts (`code-algo`, `code-async`, `code-cache`), 200 tokens, greedy, 2 
 
 ### Qwen 4 — 35B-A3B
 
-Session `20261212T151335Z`. oMLX `Qwen4-35B-A3B-oQ4e-mtp`, MTP on, thinking off. The 10-minute thermal wait expired with load still above 1.5.
+oMLX `Qwen4-35B-A3B-oQ4e-mtp`, context **8192**, MTP on, **PLE SSD offload** (n-gram table on disk → ~21.3 GB wired). Receipts: [`receipts/qwen4-ssd-offload/`](receipts/qwen4-ssd-offload/).
 
-| Prompt | tok/s | TTFT (ms) |
-|--------|------:|----------:|
-| code-algo | 37.9 | 252 |
-| code-async | 28.1 | 337 |
-| code-cache | 39.2 | 264 |
-| **Avg** | **35.1** | 284 |
+Session `20261212T151335Z`, thinking off. Thermal wait hit the 10-minute cap with load still above 1.5.
 
-`benchmark/results/omlx_Qwen4-35B-A3B-oQ4e-mtp_20261212T151335Z.json`
+| Prompt | tok/s p50 | TTFT p50 | TTFT p99 | CPU p50 | CPU p99 |
+|--------|----------:|---------:|---------:|--------:|--------:|
+| code-algo | 37.9 | 252 | 489 | 29% | 31% |
+| code-async | 28.1 | 337 | 1134 | 30% | 31% |
+| code-cache | 39.2 | 264 | 1058 | 31% | 32% |
+| **Avg** | **35.1** | 284 | — | 30% | — |
+
+p50/p99 from the five timed runs (CPU from three later samples). 100% CPU = one core (~3% of 10). GPU not included.
+
+SSD prefix cache (2048-token blocks): four concurrent jobs sharing a ~2.5k system prompt hit ~2534 cached tokens and **27 tok/s** aggregate vs **7 tok/s** with unique systems. Parallel coding with thinking on stays ~22–23 tok/s at concurrency 1–4 (decode still queues).
 
 ### Earlier families
 

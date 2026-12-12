@@ -26,6 +26,15 @@ def test_decode_tps_single_token():
     assert decode_tps_from_wallclock(1, ttft_ms=50.0, total_ms=200.0) == 0.0
 
 
+def test_cpu_percent_of_core():
+    from benchmark._lib import cpu_percent_of_core
+
+    # 1 core-second over 1 wall-second is 100%. 0.5s of CPU over 2s is 25%.
+    assert cpu_percent_of_core(1_000_000_000, 1.0) == pytest.approx(100.0)
+    assert cpu_percent_of_core(500_000_000, 2.0) == pytest.approx(25.0)
+    assert cpu_percent_of_core(0, 1.0) == 0.0
+
+
 def test_wall_ttft_from_ddtree_phases():
     # 50% prefill internally -> 50% of wall clock for TTFT
     ttft = wall_ttft_from_ddtree_phases(total_ms=1000.0, prefill_us=500.0, elapsed_us=1000.0)
