@@ -10,6 +10,7 @@ Benchmarks and scripts for running large language models locally on Apple Silico
 | **Chip** | Apple M4 |
 | **Cores** | 10 (4 performance + 6 efficiency) |
 | **Unified Memory** | 32 GB |
+| **Memory bandwidth** | 120 GB/s |
 | **OS** | macOS 15.7.2 (Sequoia) |
 
 ## Benchmark Results
