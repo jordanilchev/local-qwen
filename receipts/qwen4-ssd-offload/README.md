@@ -20,6 +20,19 @@ Fair protocol: session `20261212T151335Z`, 200 tokens, greedy, 2 warmups + 5 tim
 
 CPU during decode ≈ **30% of one core** (~3% of 10 cores). JSON: `omlx_Qwen4-35B-A3B-oQ4e-mtp_20261212T151335Z.json`.
 
+## Coding session (thinking on)
+
+Same fair protocol: session `20261212T165408Z`, `BENCH_ENABLE_THINKING=1`.
+
+| Prompt | tok/s p50 | TTFT p50 (ms) | TTFT p99 (ms) | CPU p50 |
+|--------|----------:|--------------:|--------------:|--------:|
+| code-algo | 32.5 | 230 | 270 | 33% |
+| code-async | 35.5 | 199 | 255 | 43% |
+| code-cache | 34.5 | 218 | 247 | 44% |
+| **Avg** | **34.2** | 216 | — | 40% |
+
+Close to thinking-off under the fair cooldown protocol (unlike the non-fair parallel probe below). JSON: `omlx_Qwen4-35B-A3B-oQ4e-mtp_20261212T165408Z.json`.
+
 ## Shared-prefix concurrency (SSD cache)
 
 Same model, thinking off, 128 max tokens. Shared system ≈ 2534 prompt tokens (≥ one cache block).
@@ -48,8 +61,11 @@ JSON: `omlx_parallel_thinking-1_20261212T165258Z.json`.
 ## Reproduce
 
 ```bash
-# Fair coding (thinking off is the request default in that session file)
+# Fair coding (thinking off)
 BENCH_FAMILY=qwen4 .venv/bin/python -m benchmark.bench_session
+
+# Fair coding (thinking on)
+BENCH_FAMILY=qwen4 BENCH_ENABLE_THINKING=1 .venv/bin/python -m benchmark.bench_session
 
 # Parallel probe
 BENCH_ENABLE_THINKING=1 .venv/bin/python -m benchmark.bench_omlx_parallel

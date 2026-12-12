@@ -1,0 +1,8 @@
+{
+  "session_id": "20261212T165408Z",
+  "families": [
+    "qwen4"
+  ],
+  "host": "M4-MBA-32GB",
+  "prompt_set": "coding"
+}

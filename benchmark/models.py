@@ -79,8 +79,9 @@ QWEN4_FAMILY = ModelFamily(
     omlx_model="Qwen4-35B-A3B-oQ4e-mtp",
     default_methods=("omlx",),
     notes=(
-        "oMLX only (127.0.0.1:8000). oQ4e-mtp with MTP on, thinking off, "
-        "PLE on SSD. Not an MLX-int4 row. HTTP overhead included."
+        "oMLX only (127.0.0.1:8000). oQ4e-mtp with MTP on, "
+        "PLE on SSD. Thinking follows BENCH_ENABLE_THINKING. "
+        "Not an MLX-int4 row. HTTP overhead included."
     ),
 )
 

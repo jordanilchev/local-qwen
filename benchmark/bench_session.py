@@ -411,6 +411,7 @@ def _run_omlx(family: ModelFamily, ts: str) -> None:
         lambda pt: lambda: bench_omlx_chat(family.omlx_model, pt, base_url=family.omlx_base_url),
         lambda: (lambda wp: bench_omlx_chat(family.omlx_model, wp, base_url=family.omlx_base_url)),
     )
+    thinking = omlx_enable_thinking_requested()
     path = _write_method(
         ts=ts,
         method="omlx",
@@ -421,7 +422,8 @@ def _run_omlx(family: ModelFamily, ts: str) -> None:
             "includes_http_overhead": True,
             "omlx_base_url": family.omlx_base_url,
             "mtp_enabled": True,
-            "enable_thinking": omlx_enable_thinking_requested(),
+            "enable_thinking": thinking,
+            "sampling": {**dict(DEFAULT_SAMPLING), "enable_thinking": thinking},
         },
     )
     print(f"Wrote omlx → {path}", flush=True)
